@@ -38,7 +38,8 @@ struct LoginSheet: View {
             switch account.provider {
             case .claude: claudeOAuthBody
             case .codex: codexBody
-            case .grok: grokBody
+            case .grok: cliOwnedBody(command: "grok login", cliName: "Grok CLI")
+            case .antigravity: cliOwnedBody(command: "agy", cliName: "Antigravity CLI")
             }
         }
         .frame(width: 520)
@@ -215,22 +216,22 @@ struct LoginSheet: View {
         Task { await session.cancel() }
     }
 
-    // MARK: - Grok: the CLI owns the sign-in
+    // MARK: - Grok / Antigravity: the CLI owns the sign-in
 
     @ViewBuilder
-    private var grokBody: some View {
+    private func cliOwnedBody(command: String, cliName: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("LLimit reads the Grok CLI's sign-in and never changes it. To sign in or switch accounts, run this in Terminal, then click Done:")
+            Text("LLimit reads the \(cliName)'s sign-in and never changes it. To sign in or switch accounts, run this in Terminal, then click Done:")
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Text("grok login")
+                Text(command)
                     .font(.body.monospaced())
                     .textSelection(.enabled)
                 Spacer()
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("grok login", forType: .string)
+                    NSPasteboard.general.setString(command, forType: .string)
                 }
                 .controlSize(.small)
             }

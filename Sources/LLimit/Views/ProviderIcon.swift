@@ -12,6 +12,7 @@ struct ProviderIcon: View {
         case .claude: return Color(red: 0.85, green: 0.51, blue: 0.34) // Anthropic clay/orange
         case .codex:  return Color(red: 0.06, green: 0.65, blue: 0.52) // OpenAI teal-green
         case .grok:   return Color(red: 0.45, green: 0.50, blue: 0.62) // neutral slate
+        case .antigravity: return Color(red: 0.26, green: 0.52, blue: 0.96) // Google blue
         }
     }
 
@@ -21,6 +22,7 @@ struct ProviderIcon: View {
             case .claude: AnthropicMark()
             case .codex:  OpenAIKnot()
             case .grok:   SlashMark()
+            case .antigravity: ArchMark()
             }
         }
         .foregroundStyle(color)
@@ -109,6 +111,27 @@ private struct SlashMark: View {
                     .frame(width: lineW, height: s * 1.02)
                     .rotationEffect(.degrees(40))
             }
+            .frame(width: s, height: s)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}
+
+// MARK: - Antigravity mark
+//
+// A generic upward chevron (an arch lifting off) rather than Google's logo.
+private struct ArchMark: View {
+    var body: some View {
+        GeometryReader { geo in
+            let s = min(geo.size.width, geo.size.height)
+            let lineW = max(1.2, s * 0.13)
+            Path { path in
+                path.move(to: CGPoint(x: s * 0.14, y: s * 0.80))
+                path.addLine(to: CGPoint(x: s * 0.50, y: s * 0.18))
+                path.addLine(to: CGPoint(x: s * 0.86, y: s * 0.80))
+            }
+            .stroke(style: StrokeStyle(lineWidth: lineW, lineCap: .round, lineJoin: .round))
             .frame(width: s, height: s)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }

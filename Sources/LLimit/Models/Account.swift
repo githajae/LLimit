@@ -4,6 +4,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
     case claude
     case codex
     case grok
+    case antigravity
 
     var id: String { rawValue }
 
@@ -12,6 +13,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .claude: return "Claude"
         case .codex:  return "Codex"
         case .grok:   return "Grok"
+        case .antigravity: return "Antigravity"
         }
     }
 }

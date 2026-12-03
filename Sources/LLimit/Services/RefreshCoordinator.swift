@@ -101,6 +101,7 @@ final class RefreshCoordinator: ObservableObject {
         case .claude: return AnthropicUsageAPI()
         case .codex:  return OpenAIUsageAPI()
         case .grok:   return GrokUsageAPI()
+        case .antigravity: return AntigravityUsageAPI()
         }
     }
 }

@@ -239,6 +239,9 @@ final class CLILoginRunner: ObservableObject {
             return ("codex", Self.codexLoginArguments(callbackPortAvailable: callbackPortAvailable), "CODEX_HOME")
         case .grok:
             return ("grok", ["login"], "GROK_HOME")
+        case .antigravity:
+            // The login sheet sends people to Terminal; `agy` has no home override.
+            return ("agy", [], "AGY_HOME")
         }
     }
 
@@ -295,6 +298,10 @@ final class CLILoginRunner: ObservableObject {
             return out.lowercased().contains("logged in")
         case .grok:
             return (try? GrokUsageAPI.loadAuth(home: account.configDir)) != nil
+        case .antigravity:
+            guard let binary = resolveBinary(AntigravityUsageAPI.binaryName),
+                  let data = try? await AntigravityUsageAPI.run(binary: binary) else { return false }
+            return (try? AntigravityUsageAPI.parse(data)) != nil
         }
     }
 

@@ -593,8 +593,13 @@ private struct WindowRow: View {
         case "1d": duration = 24 * 60 * 60
         case "7d": duration = 7 * 24 * 60 * 60
         default:
-            guard window.label.hasPrefix("Weekly · ") else { return nil }
-            duration = 7 * 24 * 60 * 60
+            if window.label.hasPrefix("Weekly · ") || window.label.hasSuffix(" 7d") {
+                duration = 7 * 24 * 60 * 60
+            } else if window.label.hasSuffix(" 5h") {
+                duration = 5 * 60 * 60
+            } else {
+                return nil
+            }
         }
         return max(0, min(1, 1 - resetsAt.timeIntervalSince(now) / duration))
     }

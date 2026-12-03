@@ -58,7 +58,7 @@ Scripts/package_app.sh 0.2.0 zip        # → build/release/LLimit-0.2.0.zip
 - **Live menu-bar icon** — two stacked progress bars (5-hour / weekly) plus an
   optional headline percent. Color escalates orange ≥70%, red ≥90%.
 - **Multiple accounts at once** — list view up to 3 accounts, automatic
-  2-column grid above that. Supports any mix of Claude, Codex and Grok configs.
+  2-column grid above that. Supports any mix of Claude, Codex, Grok and Antigravity configs.
 - **Real plan-relative percentages**
   - Claude: calls `https://api.anthropic.com/api/oauth/usage` with your
     existing OAuth token (`5h`, `7d`, and model-scoped weekly limits such as
@@ -67,6 +67,9 @@ Scripts/package_app.sh 0.2.0 zip        # → build/release/LLimit-0.2.0.zip
   - Grok: reads the Grok CLI's sign-in (`~/.grok/auth.json`) and calls the
     billing endpoint behind its `/usage` command (weekly credit percentage,
     split by product).
+  - Antigravity: runs the Antigravity CLI's `agy usage --json` (weekly and
+    5-hour limits for each model group, e.g. Gemini and Claude/GPT). agy has
+    no per-account home, so one Antigravity account is tracked.
 - **Identity at a glance** — surfaces email + plan tier (`max plan`,
   `plus plan`, …) under each account name.
 - **Threshold notifications** — configurable warn-at percentage; one

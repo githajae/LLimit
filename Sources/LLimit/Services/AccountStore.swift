@@ -172,6 +172,12 @@ final class AccountStore: ObservableObject {
             accounts.append(Account(name: "Grok (default)", provider: .grok, configDir: grokDir))
             save()
         }
+        let antigravityDir = AntigravityUsageAPI.defaultHome
+        let hasAntigravityAccount = accounts.contains { $0.provider == .antigravity }
+        if !hasAntigravityAccount && FileManager.default.fileExists(atPath: antigravityDir) {
+            accounts.append(Account(name: "Antigravity (default)", provider: .antigravity, configDir: antigravityDir))
+            save()
+        }
     }
 
     private func seedDefaults() {

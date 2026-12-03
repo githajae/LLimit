@@ -54,6 +54,9 @@ enum LoginStatus: Equatable {
         case .grok:
             guard let auth = try? GrokUsageAPI.loadAuth(home: account.configDir) else { return .signedOut }
             return .signedIn(email: auth.email)
+        case .antigravity:
+            // Only the CLI knows; a failed `agy usage` shows up as tokenInvalid.
+            return FileManager.default.fileExists(atPath: account.configDir) ? .signedIn(email: nil) : .signedOut
         }
     }
 
@@ -354,6 +357,8 @@ private struct EditForm: View {
                         draft.configDir = draft.authenticationDirectory
                     case .grok:
                         draft.configDir = GrokUsageAPI.defaultHome
+                    case .antigravity:
+                        draft.configDir = AntigravityUsageAPI.defaultHome
                     }
                 }
                 if draft.provider == .codex {
@@ -361,6 +366,9 @@ private struct EditForm: View {
                         .font(.callout).foregroundStyle(.secondary)
                 } else if draft.provider == .grok {
                     Text("Uses the Grok CLI's sign-in in ~/.grok. Run `grok login` in Terminal to sign in or switch accounts.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if draft.provider == .antigravity {
+                    Text("Reads quota from the Antigravity CLI (`agy usage`). Only the account agy is signed in to can be shown.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     HStack {
