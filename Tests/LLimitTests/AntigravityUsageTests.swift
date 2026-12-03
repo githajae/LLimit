@@ -39,7 +39,7 @@ final class AntigravityUsageTests: XCTestCase {
     func testFailureStatusSurfacesSignInError() {
         let json = #"{"status":"ERROR","response":"You are not signed in. Run agy to log in."}"#
         XCTAssertThrowsError(try AntigravityUsageAPI.parse(Data(json.utf8))) { error in
-            XCTAssertEqual(error.localizedDescription, "Not signed in — run `agy` in Terminal")
+            XCTAssertEqual(error.localizedDescription, "Not signed in — see Settings → Sign in")
         }
     }
 
@@ -47,5 +47,27 @@ final class AntigravityUsageTests: XCTestCase {
         XCTAssertThrowsError(try AntigravityUsageAPI.parse(Data("network unreachable\n".utf8))) { error in
             XCTAssertEqual(error.localizedDescription, "Antigravity: network unreachable")
         }
+    }
+
+    func testEmailComesFromTheRunLog() {
+        let log = "I1203 23:08:46.275339       1 server_oauth.go:221] applyAuthResult: email=someone@example.com, authMethod=consumer, quotaProject=\n"
+        XCTAssertEqual(AntigravityUsageAPI.email(fromLog: log), "someone@example.com")
+        XCTAssertNil(AntigravityUsageAPI.email(fromLog: "no auth line"))
+    }
+
+    func testDefaultAccountRunsWithTheRealHome() {
+        let account = Account(name: "AG", provider: .antigravity, configDir: AntigravityUsageAPI.defaultHome)
+        XCTAssertNil(AntigravityUsageAPI.homeOverride(for: account))
+        XCTAssertEqual(AntigravityUsageAPI.signInCommand(for: account), "agy")
+    }
+
+    func testExtraAccountGetsItsOwnHome() {
+        let id = UUID()
+        let home = AntigravityUsageAPI.privateHome(for: id)
+        let account = Account(id: id, name: "AG 2", provider: .antigravity, configDir: home)
+        XCTAssertEqual(AntigravityUsageAPI.homeOverride(for: account), home)
+        XCTAssertTrue(AntigravityUsageAPI.isPrivateHome(home))
+        XCTAssertFalse(AntigravityUsageAPI.isPrivateHome(AntigravityUsageAPI.defaultHome))
+        XCTAssertEqual(AntigravityUsageAPI.signInCommand(for: account), "HOME='\(home)' agy")
     }
 }

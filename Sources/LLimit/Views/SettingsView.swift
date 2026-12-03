@@ -368,7 +368,7 @@ private struct EditForm: View {
                     Text("Uses the Grok CLI's sign-in in ~/.grok. Run `grok login` in Terminal to sign in or switch accounts.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else if draft.provider == .antigravity {
-                    Text("Reads quota from the Antigravity CLI (`agy usage`). Only the account agy is signed in to can be shown.")
+                    Text("Reads quota from the Antigravity CLI (`agy usage`). The first Antigravity account uses agy's own sign-in; each extra one gets a private sign-in, set up from Sign in.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     HStack {

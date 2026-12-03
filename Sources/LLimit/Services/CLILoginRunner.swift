@@ -300,7 +300,9 @@ final class CLILoginRunner: ObservableObject {
             return (try? GrokUsageAPI.loadAuth(home: account.configDir)) != nil
         case .antigravity:
             guard let binary = resolveBinary(AntigravityUsageAPI.binaryName),
-                  let data = try? await AntigravityUsageAPI.run(binary: binary) else { return false }
+                  let data = try? await AntigravityUsageAPI.run(
+                    binary: binary, home: AntigravityUsageAPI.homeOverride(for: account)
+                  ) else { return false }
             return (try? AntigravityUsageAPI.parse(data)) != nil
         }
     }

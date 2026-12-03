@@ -68,8 +68,10 @@ Scripts/package_app.sh 0.2.0 zip        # → build/release/LLimit-0.2.0.zip
     billing endpoint behind its `/usage` command (weekly credit percentage,
     split by product).
   - Antigravity: runs the Antigravity CLI's `agy usage --json` (weekly and
-    5-hour limits for each model group, e.g. Gemini and Claude/GPT). agy has
-    no per-account home, so one Antigravity account is tracked.
+    5-hour limits for each model group, e.g. Gemini and Claude/GPT). The first
+    Antigravity account uses agy's own sign-in; each extra account runs agy
+    with a private `HOME`, where agy keeps that sign-in in files instead of
+    the login keychain.
 - **Identity at a glance** — surfaces email + plan tier (`max plan`,
   `plus plan`, …) under each account name.
 - **Threshold notifications** — configurable warn-at percentage; one

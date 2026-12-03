@@ -4,13 +4,56 @@ import Foundation
 
 /// Runs the Antigravity CLI's `agy usage --json` and reads its quota groups.
 ///
-/// The CLI owns the sign-in and keeps it under `~/.gemini/antigravity-cli`;
-/// it has no setting for another home, so LLimit tracks one Antigravity
-/// account: whichever the CLI is signed in to.
+/// The CLI owns the sign-in. Normally it keeps the token in the login
+/// keychain under one fixed item, so only one account fits. With HOME
+/// pointed elsewhere the CLI finds no login keychain and stores the token
+/// in files under that HOME instead, so every extra Antigravity account
+/// gets its own private HOME and never touches the CLI's own sign-in.
 struct AntigravityUsageAPI: UsageAPI {
     static var defaultHome: String { NSHomeDirectory() + "/.gemini/antigravity-cli" }
+    static var privateRoot: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/LLimit/antigravity", isDirectory: true)
+    }
     static let binaryName = "agy"
     static let timeout: TimeInterval = 30
+
+    /// The account that reads the CLI's own sign-in (the login keychain).
+    static func usesDefaultHome(_ account: Account) -> Bool {
+        standardized(account.configDir) == standardized(defaultHome)
+    }
+
+    /// The HOME to run agy with, or nil for the CLI's own sign-in.
+    static func homeOverride(for account: Account) -> String? {
+        usesDefaultHome(account) ? nil : account.configDir
+    }
+
+    static func privateHome(for id: UUID) -> String {
+        privateRoot.appendingPathComponent(id.uuidString, isDirectory: true).path
+    }
+
+    /// Whether LLimit created this directory and may delete it.
+    static func isPrivateHome(_ path: String) -> Bool {
+        standardized(path).hasPrefix(standardized(privateRoot.path) + "/")
+    }
+
+    static func preparePrivateHome(_ path: String) throws {
+        let fm = FileManager.default
+        for dir in [privateRoot.path, path] {
+            try fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir)
+        }
+    }
+
+    /// What to run in Terminal to sign this account in.
+    static func signInCommand(for account: Account) -> String {
+        guard let home = homeOverride(for: account) else { return "agy" }
+        return "HOME='\(home.replacingOccurrences(of: "'", with: "'\\''"))' agy"
+    }
+
+    private static func standardized(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.path
+    }
 
     enum AntigravityError: LocalizedError {
         case cliMissing
@@ -21,7 +64,7 @@ struct AntigravityUsageAPI: UsageAPI {
         var errorDescription: String? {
             switch self {
             case .cliMissing: return "Antigravity CLI (agy) not found"
-            case .notSignedIn: return "Not signed in — run `agy` in Terminal"
+            case .notSignedIn: return "Not signed in — see Settings → Sign in"
             case .timedOut: return "Antigravity usage timed out"
             case .failed(let message): return "Antigravity: \(message)"
             }
@@ -32,14 +75,19 @@ struct AntigravityUsageAPI: UsageAPI {
         guard let binary = await CLILoginRunner.resolveBinary(Self.binaryName) else {
             throw AntigravityError.cliMissing
         }
-        let output = try await Self.run(binary: binary)
-        return try Self.parse(output)
+        let home = Self.homeOverride(for: account)
+        if let home { try? Self.preparePrivateHome(home) }
+        let output = try await Self.run(binary: binary, home: home)
+        var snapshot = try Self.parse(output)
+        snapshot.email = Self.signedInEmail(home: home ?? NSHomeDirectory())
+        return snapshot
     }
 
     // MARK: CLI
 
-    static func run(binary: String) async throws -> Data {
-        let environment = CLIEnvironment.make(binaryPath: binary)
+    static func run(binary: String, home: String?) async throws -> Data {
+        var environment = CLIEnvironment.make(binaryPath: binary)
+        if let home { environment["HOME"] = home }
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global().async {
                 let process = Process()
@@ -48,8 +96,9 @@ struct AntigravityUsageAPI: UsageAPI {
                 process.environment = environment
                 process.standardInput = FileHandle.nullDevice
                 let outPipe = Pipe()
+                let errPipe = Pipe()
                 process.standardOutput = outPipe
-                process.standardError = FileHandle.nullDevice
+                process.standardError = errPipe
                 do {
                     try process.run()
                 } catch {
@@ -58,16 +107,43 @@ struct AntigravityUsageAPI: UsageAPI {
                 }
                 let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: deadline)
+                // Drain stderr alongside stdout so neither pipe fills and stalls agy.
+                var errData = Data()
+                let errDone = DispatchSemaphore(value: 0)
+                DispatchQueue.global().async {
+                    errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                    errDone.signal()
+                }
                 let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+                errDone.wait()
                 process.waitUntilExit()
                 deadline.cancel()
                 if process.terminationReason == .uncaughtSignal {
                     continuation.resume(throwing: AntigravityError.timedOut)
+                } else if data.isEmpty {
+                    // Failures such as "Please sign in…" go to stderr only.
+                    continuation.resume(returning: errData)
                 } else {
                     continuation.resume(returning: data)
                 }
             }
         }
+    }
+
+    /// agy prints no account in `usage`, but its log for that run records
+    /// "applyAuthResult: email=<address>, …".
+    static func signedInEmail(home: String) -> String? {
+        let log = URL(fileURLWithPath: home).appendingPathComponent(".gemini/antigravity-cli/cli.log")
+        guard let handle = try? FileHandle(forReadingFrom: log) else { return nil }
+        defer { try? handle.close() }
+        guard let text = String(data: handle.readData(ofLength: 64 * 1024), encoding: .utf8) else { return nil }
+        return email(fromLog: text)
+    }
+
+    static func email(fromLog text: String) -> String? {
+        guard let range = text.range(of: #"applyAuthResult: email=[^,\s]+"#, options: .regularExpression) else { return nil }
+        let email = String(text[range].dropFirst("applyAuthResult: email=".count))
+        return email.contains("@") ? email : nil
     }
 
     // MARK: Parsing
@@ -140,7 +216,8 @@ struct AntigravityUsageAPI: UsageAPI {
             || lower.contains("login") || lower.contains("unauthenticated") || lower.contains("auth") {
             return .notSignedIn
         }
-        let firstLine = message.split(separator: "\n").first.map(String.init) ?? ""
+        var firstLine = message.split(separator: "\n").first.map(String.init) ?? ""
+        if firstLine.hasPrefix("Error: ") { firstLine = String(firstLine.dropFirst("Error: ".count)) }
         return .failed(firstLine.isEmpty ? "usage request failed" : firstLine)
     }
 

@@ -39,7 +39,10 @@ struct LoginSheet: View {
             case .claude: claudeOAuthBody
             case .codex: codexBody
             case .grok: cliOwnedBody(command: "grok login", cliName: "Grok CLI")
-            case .antigravity: cliOwnedBody(command: "agy", cliName: "Antigravity CLI")
+            case .antigravity: cliOwnedBody(
+                command: AntigravityUsageAPI.signInCommand(for: account),
+                cliName: "Antigravity CLI"
+            )
             }
         }
         .frame(width: 520)
