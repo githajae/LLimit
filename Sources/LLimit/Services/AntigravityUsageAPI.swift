@@ -43,6 +43,44 @@ struct AntigravityUsageAPI: UsageAPI {
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir)
         }
+        preparePrivateKeychain(home: path)
+    }
+
+    /// agy saves a refreshed token with `/usr/bin/security` first. Under a
+    /// private HOME there is no login keychain, so macOS asks "A keychain
+    /// cannot be found to store …" on every refresh. Give that HOME its own
+    /// keychain (empty password, never auto-locks) and make it the default,
+    /// so the save succeeds quietly. With HOME set, `security` reads and
+    /// writes that HOME's keychain list only; the user's own keychains are
+    /// untouched. Repeated on every run because the default-keychain choice
+    /// for a non-standard HOME may not survive a restart, and the keychain
+    /// is locked again after one.
+    static func preparePrivateKeychain(home: String) {
+        let keychains = URL(fileURLWithPath: home).appendingPathComponent("Library/Keychains", isDirectory: true)
+        let keychain = keychains.appendingPathComponent("login.keychain-db").path
+        try? FileManager.default.createDirectory(at: keychains, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        if !FileManager.default.fileExists(atPath: keychain) {
+            security(["create-keychain", "-p", "", keychain], home: home)
+            security(["set-keychain-settings", keychain], home: home)
+        }
+        security(["list-keychains", "-d", "user", "-s", keychain], home: home)
+        security(["default-keychain", "-d", "user", "-s", keychain], home: home)
+        security(["unlock-keychain", "-p", "", keychain], home: home)
+    }
+
+    private static func security(_ arguments: [String], home: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = arguments
+        var environment = ProcessInfo.processInfo.environment
+        environment["HOME"] = home
+        process.environment = environment
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return }
+        process.waitUntilExit()
     }
 
     /// What to run in Terminal to sign this account in.
