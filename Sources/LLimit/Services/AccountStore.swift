@@ -92,6 +92,7 @@ final class AccountStore: ObservableObject {
     func add(_ account: Account) {
         var account = account
         if account.provider == .codex { account.configDir = account.authenticationDirectory }
+        if account.provider == .antigravity { assignAntigravityHome(&account) }
         accounts.append(account)
         save()
     }
@@ -101,12 +102,17 @@ final class AccountStore: ObservableObject {
         if account.provider == .claude {
             ClaudeAuthSource.deleteSnapshot(for: account.id)
         }
+        // A private HOME holds that account's agy sign-in; drop it with the account.
+        if account.provider == .antigravity, AntigravityUsageAPI.isPrivateHome(account.configDir) {
+            try? FileManager.default.removeItem(atPath: account.configDir)
+        }
         save()
     }
 
     func update(_ account: Account) {
         var account = account
         if account.provider == .codex { account.configDir = account.authenticationDirectory }
+        if account.provider == .antigravity { assignAntigravityHome(&account) }
         if let i = accounts.firstIndex(where: { $0.id == account.id }) {
             accounts[i] = account
             save()
@@ -158,12 +164,43 @@ final class AccountStore: ObservableObject {
         }
     }
 
+    /// The first Antigravity account reads the CLI's own sign-in; any other
+    /// gets a private HOME so its sign-in is stored apart from the CLI's.
+    private func assignAntigravityHome(_ account: inout Account) {
+        let defaultTaken = accounts.contains {
+            $0.id != account.id && $0.provider == .antigravity && AntigravityUsageAPI.usesDefaultHome($0)
+        }
+        if AntigravityUsageAPI.usesDefaultHome(account) && !defaultTaken { return }
+        if AntigravityUsageAPI.isPrivateHome(account.configDir) && !AntigravityUsageAPI.usesDefaultHome(account) {
+            try? AntigravityUsageAPI.preparePrivateHome(account.configDir)
+            return
+        }
+        account.configDir = defaultTaken
+            ? AntigravityUsageAPI.privateHome(for: account.id)
+            : AntigravityUsageAPI.defaultHome
+        if !AntigravityUsageAPI.usesDefaultHome(account) {
+            try? AntigravityUsageAPI.preparePrivateHome(account.configDir)
+        }
+    }
+
     private func autoAddMissingDefaults() {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let codexDir = home + "/.codex"
         let hasCodexAccount = accounts.contains { $0.provider == .codex }
         if !hasCodexAccount && FileManager.default.fileExists(atPath: codexDir) {
             accounts.append(Account(name: "Codex (default)", provider: .codex, configDir: codexDir))
+            save()
+        }
+        let grokDir = GrokUsageAPI.defaultHome
+        let hasGrokAccount = accounts.contains { $0.provider == .grok }
+        if !hasGrokAccount && FileManager.default.fileExists(atPath: grokDir + "/auth.json") {
+            accounts.append(Account(name: "Grok (default)", provider: .grok, configDir: grokDir))
+            save()
+        }
+        let antigravityDir = AntigravityUsageAPI.defaultHome
+        let hasAntigravityAccount = accounts.contains { $0.provider == .antigravity }
+        if !hasAntigravityAccount && FileManager.default.fileExists(atPath: antigravityDir) {
+            accounts.append(Account(name: "Antigravity (default)", provider: .antigravity, configDir: antigravityDir))
             save()
         }
     }
